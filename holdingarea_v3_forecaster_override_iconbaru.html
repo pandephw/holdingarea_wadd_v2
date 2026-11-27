@@ -1,0 +1,1443 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Holding Area Weather Forecast - BMKG</title>
+    
+    <!-- Leaflet CSS & JS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <!-- Highcharts Core & Modules -->
+    <script src="https://cdn.jsdelivr.net/npm/highcharts@11/highcharts.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/highcharts@11/highcharts-more.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/highcharts@11/modules/windbarb.js"></script>
+
+    <!-- PDF ekspor landscape 16:9 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js"></script>
+
+    <!-- HTML2Canvas -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 0; padding: 20px; background-color: #1e1e1e; color: #fff; }
+        .container { display: flex; flex-direction: column; gap: 20px; max-width: 1400px; margin: 0 auto; }
+        
+        /* HEADER WEB UTAMA */
+        .bmkg-header { display: flex; align-items: center; gap: 20px; background: #f0f2f5; padding: 15px 25px; border-radius: 8px; border: 1px solid #ccc; box-shadow: 0 4px 8px rgba(0,0,0,0.3); }
+        .bmkg-logo { width: 60px; height: auto; }
+        .bmkg-text-container { display: flex; flex-direction: column; }
+        .bmkg-title-top { font-size: 14px; color: #555; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 3px; font-weight: bold; }
+        .bmkg-title-bottom { font-size: 22px; font-weight: 900; color: #0056b3; text-transform: uppercase; letter-spacing: 1px; }
+
+        /* Peta & Wrapper Capture */
+        #capture-wrapper { position: relative; width: 100%; border-radius: 8px; overflow: hidden; border: 1px solid #444; background: #2b2b2b; }
+        #map { height: 500px; width: 100%; z-index: 1; }
+        #capture-wrapper.export-mode { width: 1600px; height: 900px; max-width: none; border: none; border-radius: 0; }
+        #capture-wrapper.export-mode #map { height: 100%; width: 100%; }
+        
+        .leaflet-control-layers { background-color: #2b2b2b !important; color: #eee !important; border: 1px solid #555 !important; border-radius: 6px !important; }
+        .leaflet-control-layers-list label { color: #eee !important; }
+        .waypoint-tooltip { background-color: #222; color: #5bc0de; border: 1px solid #555; border-radius: 4px; font-weight: bold; font-size: 12px; padding: 4px 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.5); }
+        .waypoint-tooltip::before { border-top-color: #222 !important; }
+        
+        /* Overlay Khusus Ekspor */
+        .capture-overlay { display: none; position: absolute; z-index: 1000; pointer-events: none; }
+        .capture-header { top: 20px; left: 20px; background: rgba(255, 255, 255, 0.95); padding: 15px 20px; border-radius: 8px; display: none; align-items: center; gap: 15px; color: #111; box-shadow: 0 4px 10px rgba(0,0,0,0.3); border-left: 6px solid #5cb85c; }
+        .capture-header img { width: 50px; height: auto; }
+        .capture-header-text h1 { margin: 0; font-size: 16px; font-weight: 900; color: #000; }
+        .capture-header-text p { margin: 4px 0 0 0; font-size: 12px; font-weight: 600; color: #444; }
+        
+        .capture-validity { top: 20px; right: 20px; background: #ffeb3b; padding: 12px 20px; border-radius: 8px; color: #000; text-align: right; box-shadow: 0 4px 10px rgba(0,0,0,0.3); border: 2px solid #e0c367; }
+        .capture-validity h2 { margin: 0; font-size: 16px; font-weight: 900; }
+        .capture-validity p { margin: 4px 0 0 0; font-size: 12px; font-weight: bold; color: #d32f2f; }
+
+        /* Kotak Info Slide JPG */
+        .custom-capture-label { overflow: visible !important; } 
+        .capture-box { width: max-content; min-width: 220px; white-space: nowrap; box-sizing: border-box; background: #ffe699; color: #000; padding: 15px 15px 12px 15px; border-radius: 8px; box-shadow: 2px 3px 8px rgba(0,0,0,0.5); font-family: sans-serif; position: relative; border: 1px solid #e0c367; }
+        .capture-title { background: #8e24aa; color: #fff; padding: 4px 10px; font-weight: 900; font-size: 12px; border-radius: 4px; position: absolute; top: -14px; left: -10px; border: 2px solid #fff; box-shadow: 1px 2px 4px rgba(0,0,0,0.3); }
+        .capture-cond { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 800; margin-bottom: 6px; margin-top: 2px; color: #333; border-bottom: 1px solid #d6b85a; padding-bottom: 4px;}
+        .capture-icon { width: 24px; height: 24px; background: #444; border-radius: 50%; padding: 2px; }
+        .capture-fl { font-size: 11px; font-weight: 600; display: block; margin-bottom: 3px; color: #111; }
+
+        /* Area Kontrol */
+        .control-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; background: #2b2b2b; padding: 15px; border-radius: 8px; border: 1px solid #444; }
+        .tabs { display: flex; gap: 10px; }
+        .tab-btn { background: #333; color: #ccc; border: 1px solid #555; padding: 10px 25px; cursor: pointer; border-radius: 4px; font-weight: bold; }
+        .tab-btn.active { background: #5bc0de; color: #000; border-color: #5bc0de; }
+        
+        .action-btns { display: flex; gap: 10px; }
+        .btn-capture { border: none; padding: 10px 20px; cursor: pointer; border-radius: 4px; font-weight: bold; display: flex; align-items: center; gap: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.3); transition: 0.2s; }
+        .btn-capture:hover { transform: translateY(-1px); }
+        .btn-capture:disabled { background: #666 !important; cursor: not-allowed; color: #aaa !important; }
+        
+        .btn-09 { background: #e0a800; color: #000; }
+        .btn-09:hover { background: #ffc107; }
+        .btn-27 { background: #5bc0de; color: #000; }
+        .btn-27:hover { background: #62cff0; }
+
+        .chart-section { width: 100%; background: #2b2b2b; padding: 20px; border-radius: 8px; border: 1px solid #444; box-sizing: border-box; }
+        /* Panel detail hanya terlihat selama popup waypoint holding area terbuka. */
+        .chart-section[hidden] { display: none !important; }
+        .chart-section.is-loading .chart-container { display: none !important; }
+        .chart-loading { display: none; padding: 12px 0; color: #bfe2f0; font-size: 13px; }
+        .chart-section.is-loading .chart-loading { display: block; }
+        .header-info { margin-bottom: 15px; }
+        .header-info strong { color: #5bc0de; font-size: 1.2em; }
+        .chart-container { height: 500px; width: 100%; display: none; }
+        .chart-container.active { display: block; }
+        
+        .custom-tooltip { font-size: 12px; line-height: 1.6; color: #333; padding: 8px; }
+        .custom-tooltip .time { font-weight: bold; border-bottom: 1px solid #ddd; margin-bottom: 5px; padding-bottom: 3px; display: block; }
+        .custom-tooltip .desc { font-weight: bold; color: #0056b3; display: flex; align-items: center; gap: 5px; }
+
+        /* Popup Peta Interaktif */
+        .leaflet-popup-content-wrapper { background-color: #222; color: #eee; border-radius: 8px; padding: 0; }
+        .leaflet-popup-tip { background-color: #222; }
+        .leaflet-popup-content { margin: 15px; min-width: 330px; }
+        .info-row { display: flex; justify-content: space-between; font-size: 12px; color: #aaa; margin-bottom: 4px; }
+        
+        .weather-summary-box { background-color: #ffe699; color: #333; padding: 12px; border-radius: 6px; margin-top: 15px; font-size: 12px; display: flex; align-items: center; gap: 12px; }
+        .weather-summary-box .weather-icon-wrapper { text-align: center; min-width: 70px; }
+        .weather-summary-box .weather-icon-wrapper img { width: 45px; height: 45px; background: #444; border-radius: 50%; padding: 2px; }
+        .weather-summary-box .cond { font-weight: bold; font-size: 12px; margin-top: 5px; color: #000; line-height: 1.2; }
+        .weather-summary-box .fl-container { flex-grow: 1; border-left: 1px solid #d6b85a; padding-left: 12px; }
+        .weather-summary-box .fl-info { margin-bottom: 5px; font-weight: 500; display: flex; align-items: center; font-size: 11px; }
+        .weather-summary-box .fl-info:last-child { margin-bottom: 0; }
+
+        /* Blok Warna Risiko */
+        .bg-green { background-color: #5cb85c; }
+        .bg-yellow { background-color: #f0ad4e; }
+        .bg-orange { background-color: #fd7e14; }
+        .bg-red { background-color: #d9534f; }
+        .bg-gray { background-color: #555; }
+        
+        .risk-block { flex: 1; height: 24px; border-radius: 3px; margin: 0 1px; }
+        .risk-label { flex: 1; text-align: center; font-size: 9px; color: #aaa; margin-top: 3px; }
+        
+        .legend-container { display: flex; gap: 8px; font-size: 10px; color: #aaa; margin-top: 15px; flex-wrap: wrap; padding-bottom: 5px;}
+        .legend-item { display: flex; align-items: center; gap: 4px; }
+        .legend-color { width: 10px; height: 10px; border-radius: 2px; }
+
+        /* Contact Section */
+        .contact-section { background: #212121; padding: 25px; border-radius: 8px; border: 1px solid #444; margin-top: 5px; }
+        .contact-title { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: bold; color: #fff; margin-bottom: 20px; text-transform: uppercase; }
+        .accent-line { width: 30px; height: 3px; background: #5cb85c; border-radius: 2px; }
+        .contact-grid { display: flex; flex-wrap: wrap; gap: 20px; }
+        .contact-card { display: flex; align-items: center; gap: 15px; background: #1a1a1e; padding: 15px 20px; border-radius: 12px; flex: 1; min-width: 260px; border: 1px solid #333; }
+        .icon-box { width: 45px; height: 45px; border-radius: 12px; display: flex; align-items: center; justify-content: center; background: #2a2a2e; }
+        .contact-role { font-weight: bold; font-size: 15px; margin-bottom: 5px; color: #eee; }
+        .contact-detail { color: #aaa; font-size: 13px; }
+
+        /* === Animasi wind-flow berbasis grid angin Open-Meteo === */
+        .wind-flow-panel {
+            position:absolute; z-index:1002; top:14px; left:14px; width:275px;
+            box-sizing:border-box; padding:12px 13px;
+            background:rgba(15,28,43,.92); border:1px solid rgba(131,206,238,.45);
+            border-radius:9px; color:#f2f8ff; box-shadow:0 3px 18px rgba(0,0,0,.45);
+            font-family:inherit; backdrop-filter:blur(5px);
+        }
+        .wind-flow-title {display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:800;font-size:13px;}
+        .wind-flow-title small {font-weight:600;font-size:10px;color:#8bdbef;}
+        .wind-flow-panel label {display:block;color:#bdcedb;font-size:10px;font-weight:700;margin:9px 0 4px;}
+        .wind-flow-fields {display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+        .wind-flow-panel select {width:100%;box-sizing:border-box;background:#233b53;color:#fff;border:1px solid #5e7a94;border-radius:5px;padding:6px 5px;font-size:11px;}
+        .wind-flow-commands {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;}
+        .wind-flow-commands button {background:#115d7b;color:white;border:1px solid #60bfdf;border-radius:5px;padding:6px 9px;font-size:11px;font-weight:700;cursor:pointer;}
+        .wind-flow-commands button:disabled {opacity:.48;cursor:wait;}
+        .wind-flow-switch {display:flex;align-items:center;gap:5px;font-size:11px;font-weight:700;white-space:nowrap;cursor:pointer;}
+        .wind-flow-switch input {accent-color:#4dd0e1;cursor:pointer;}
+        .wind-flow-status {margin-top:8px;font-size:10px;line-height:1.4;color:#bfe2f0;min-height:14px;}
+        .wind-flow-credit {font-size:9px;color:#a8b8c5;line-height:1.35;margin-top:5px;}
+        .wind-flow-credit a {color:#94d9f0;}
+        #capture-wrapper.export-mode .wind-flow-panel {display:none !important;}
+        @media (max-width:600px) {
+            .wind-flow-panel {top:8px;left:8px;width:226px;padding:9px;}
+            .wind-flow-title {font-size:11px;}
+            .wind-flow-fields {gap:5px;}
+            .wind-flow-panel select {font-size:10px;padding:5px 3px;}
+        }
+
+        /* === Forecaster review sebelum ekspor: koreksi hanya pada produk ekspor === */
+        .editor-open { overflow:hidden; }
+        .forecast-modal[hidden] {display:none !important;}
+        .forecast-modal {position:fixed;inset:0;z-index:10000;background:rgba(3,12,21,.88);display:flex;justify-content:center;align-items:center;padding:15px;box-sizing:border-box;}
+        .forecast-dialog {width:min(1200px,100%);max-height:94vh;display:flex;flex-direction:column;background:#152538;border:1px solid #5a839c;border-radius:12px;box-shadow:0 12px 55px #000b;overflow:hidden;color:#f0f8ff;}
+        .forecast-editor-head {display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:17px 20px;background:#1c354a;border-bottom:1px solid #507489;}
+        .forecast-editor-head h2 {font-size:19px;margin:0 0 6px;color:#fff;}
+        .forecast-editor-head p {font-size:12px;margin:0;color:#bcd7e6;}
+        .forecast-editor-close {background:transparent;color:#fff;border:1px solid #7596ac;border-radius:6px;font-size:22px;width:36px;height:34px;cursor:pointer;flex-shrink:0;}
+        .forecast-editor-scroll {overflow-y:auto;padding:16px 20px;min-height:70px;overscroll-behavior:contain;}
+        .forecast-editor-info {background:#203c51;border:1px solid #396d88;padding:12px 14px;border-radius:7px;margin-bottom:14px;font-size:12px;line-height:1.6;}
+        .forecast-editor-operator {display:grid;grid-template-columns:1fr 2fr;gap:12px;margin-bottom:14px;}
+        .forecast-editor-operator label {display:flex;flex-direction:column;gap:5px;color:#d7e9f4;font-weight:700;font-size:11px;}
+        .forecast-editor-operator input,.forecast-editor-operator textarea {border:1px solid #66859d;border-radius:5px;background:#0d1d2b;color:#fff;padding:9px;font-family:inherit;font-size:13px;box-sizing:border-box;width:100%;}
+        .forecast-editor-operator textarea {resize:vertical;min-height:38px;}
+        .forecast-editor-row {display:grid;grid-template-columns:105px minmax(180px,1fr) minmax(320px,2fr) 100px;gap:13px;align-items:start;padding:14px;margin-bottom:9px;background:#1d3040;border:1px solid #354e65;border-radius:8px;}
+        .forecast-editor-row.is-edited {border-color:#e8af41;background:#273747;}
+        .forecast-editor-waypoint {font-size:16px;font-weight:900;color:#7ad7f6;}
+        .forecast-editor-waypoint small {display:block;color:#a4bdcc;font-size:10px;font-weight:500;margin-top:6px;line-height:1.4;}
+        .forecast-editor-cell label {display:block;color:#dbeef7;font-size:11px;font-weight:700;margin:0 0 5px;}
+        .forecast-editor-cell select,.forecast-editor-cell input,.forecast-editor-cell textarea {width:100%;box-sizing:border-box;background:#102235;color:#fff;border:1px solid #63839a;border-radius:5px;padding:7px 8px;font-size:12px;font-family:inherit;}
+        .forecast-editor-cell input:focus,.forecast-editor-cell select:focus,.forecast-editor-cell textarea:focus {outline:2px solid #4bbbe4;outline-offset:1px;}
+        .forecast-editor-original {font-size:10px;color:#a8bacb;margin-top:5px;line-height:1.5;}
+        .forecast-editor-weather {display:flex;flex-direction:column;gap:9px;}
+        .forecast-editor-winds {display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;}
+        .forecast-editor-wind {padding:9px;border:1px solid #365268;border-radius:6px;background:#142737;}
+        .forecast-editor-wind strong {display:block;color:#bfe8f6;font-size:12px;margin-bottom:8px;}
+        .forecast-editor-wind-fields {display:grid;grid-template-columns:1fr 1fr;gap:6px;}
+        .forecast-editor-wind-fields input {padding:7px 5px;}
+        .forecast-editor-row-actions {display:flex;flex-direction:column;gap:9px;align-items:stretch;}
+        .forecast-editor-badge {display:block;font-size:10px;text-align:center;font-weight:800;padding:6px 5px;border-radius:5px;color:#bdd4e3;background:#31495b;}
+        .forecast-editor-row.is-edited .forecast-editor-badge {color:#17190b;background:#f3c15f;}
+        .forecast-editor-reset,.forecast-editor-reset-all {cursor:pointer;border:1px solid #6c8ba1;color:#e1f0fa;background:#2a465b;padding:8px;border-radius:5px;font-size:11px;font-weight:700;}
+        .forecast-editor-error {color:#ffb7a5;font-size:12px;margin-top:10px;min-height:17px;}
+        .forecast-editor-foot {display:flex;align-items:center;gap:10px;justify-content:flex-end;flex-wrap:wrap;padding:14px 20px;background:#1a3347;border-top:1px solid #4b6c81;}
+        .forecast-editor-foot .forecast-editor-stat {margin-right:auto;color:#b5d6e6;font-size:12px;}
+        .forecast-editor-foot button {border:0;border-radius:6px;padding:10px 14px;cursor:pointer;font-weight:800;font-size:12px;}
+        .forecast-editor-foot button:disabled {opacity:.45;cursor:not-allowed;}
+        .btn-editor-secondary {background:#35536a;color:#fff;}
+        .btn-editor-jpg {background:#ffca41;color:#16212d;}
+        .btn-editor-pdf {background:#5ec5e4;color:#092334;}
+        .btn-forecaster-review {background:#79a9d1;color:#061b2d;}
+        .capture-box {max-width:290px;white-space:normal;}
+        .capture-cond span {max-width:225px;white-space:normal;overflow-wrap:anywhere;}
+        .capture-manual {display:block;margin-top:5px;font-size:10px;font-weight:900;color:#7d2b15;letter-spacing:.2px;}
+        .capture-box.is-manual {border:1px solid #e0c367;}
+        #cap-source-text {font-size:11px;color:#21415c;font-weight:800;margin-top:5px;}
+        @media(max-width:800px){
+            .control-row{flex-wrap:wrap;gap:12px;}
+            .action-btns{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));}
+            .action-btns .btn-capture{justify-content:center;font-size:11px;padding:10px 5px;}
+            .forecast-modal{padding:5px;}
+            .forecast-dialog{max-height:99vh;}
+            .forecast-editor-head,.forecast-editor-scroll,.forecast-editor-foot{padding:12px;}
+            .forecast-editor-row{grid-template-columns:1fr;gap:10px;}
+            .forecast-editor-operator{grid-template-columns:1fr;}
+            .forecast-editor-row-actions{flex-direction:row;align-items:center;}
+            .forecast-editor-row-actions>*{flex:1;}
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <!-- Header Web BMKG -->
+    <div class="bmkg-header">
+        <img src="logo-bmkg.png" alt="Logo BMKG" class="bmkg-logo">
+        <div class="bmkg-text-container">
+            <div class="bmkg-title-top">Stasiun Meteorologi Kelas I</div>
+            <div class="bmkg-title-bottom">I Gusti Ngurah Rai</div>
+        </div>
+    </div>
+
+    <div id="capture-wrapper">
+        <div id="map"></div>
+        <!-- Layer partikel angin independen, tidak ikut tergambar saat export JPG -->
+        <div id="wind-flow-panel" class="wind-flow-panel">
+            <div class="wind-flow-title"><span>🌬️ STREAMLINE ANGIN</span><small>GFS Seamless</small></div>
+            <div class="wind-flow-fields">
+                <div>
+                    <label for="wind-level">Lapisan angin</label>
+                    <select id="wind-level">
+                        <option value="10m">10 m (Permukaan)</option>
+                        <option value="850">850 hPa</option>
+                        <option value="700" selected>700 hPa (~FL100)</option>
+                        <option value="500">500 hPa (~FL180)</option>
+                        <option value="400">400 hPa (~FL240)</option>
+                        <option value="300">300 hPa</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="wind-time">Waktu prakiraan</label>
+                    <select id="wind-time">
+                        <option value="0">Terbaru</option>
+                        <option value="3">+3 jam</option>
+                        <option value="6">+6 jam</option>
+                        <option value="12">+12 jam</option>
+                    </select>
+                </div>
+            </div>
+            <div class="wind-flow-commands">
+                <label class="wind-flow-switch" for="wind-enabled" style="margin:0;color:#fff">
+                    <input type="checkbox" id="wind-enabled" checked> Animasi aktif
+                </label>
+                <button id="wind-refresh" type="button" title="Ambil data grid baru pada area peta yang sedang terlihat">↻ Perbarui</button>
+            </div>
+            <div id="wind-flow-status" class="wind-flow-status" role="status" aria-live="polite">Menyiapkan grid angin...</div>
+            <div class="wind-flow-credit">Data: <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a></div>
+        </div>
+
+        
+        <div id="cap-head" class="capture-overlay capture-header">
+            <img src="logo-bmkg.png" alt="BMKG">
+            <div class="capture-header-text">
+                <h1>BADAN METEOROLOGI KLIMATOLOGI DAN GEOFISIKA</h1>
+                <h1>STASIUN METEOROLOGI KELAS I I GUSTI NGURAH RAI</h1>
+                <p>Jalan Raya Tuban, Kuta, Badung, Bali 80361 | Email: stamet.ngurahrai@bmkg.go.id</p>
+            </div>
+        </div>
+
+        <div id="cap-valid" class="capture-overlay capture-validity">
+            <!-- ID ditambahkan pada H2 untuk update RWY dinamis -->
+            <h2 id="cap-rwy-title">HOLDING AREA FORECAST</h2>
+            <p id="cap-time-text">Valid: --</p>
+            <div id="cap-source-text">Data: Open-Meteo</div>
+        </div>
+    </div>
+
+    <div class="control-row">
+        <div class="tabs">
+            <button class="tab-btn active" onclick="switchTab('meteogram', this)">Meteogram</button>
+            <button class="tab-btn" onclick="switchTab('airgram', this)">Airgram</button>
+        </div>
+        
+        <!-- DUA TOMBOL GENERATE BERDASARKAN RUNWAY -->
+        <div class="action-btns">
+            <button id="btn-gen-09" class="btn-capture btn-09" onclick="openForecastEditor('09')">
+                ✏️ Review &amp; Ekspor RWY 09
+            </button>
+            <button id="btn-gen-27" class="btn-capture btn-27" onclick="openForecastEditor('27')">
+                ✏️ Review &amp; Ekspor RWY 27
+            </button>
+        </div>
+    </div>
+
+    <div class="chart-section is-loading" id="chartSection" hidden>
+        <div class="header-info">
+            Lokasi: <strong id="locationName">Pilih titik di peta untuk melihat detail</strong>
+        </div>
+        <div id="chartLoading" class="chart-loading" role="status">Sedang mengambil data cuaca...</div>
+        <div id="meteogram" class="chart-container active"></div>
+        <div id="airgram" class="chart-container"></div>
+    </div>
+
+    <div class="contact-section">
+        <div class="contact-title"><span class="accent-line"></span> HUBUNGI KAMI</div>
+        <div class="contact-grid">
+            <div class="contact-card">
+                <div class="icon-box" style="color: #5cb85c;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg></div>
+                <div><div class="contact-role">Forecaster</div><div class="contact-detail">+62-811-3977-230</div></div>
+            </div>
+            <div class="contact-card">
+                <div class="icon-box" style="color: #4a90e2;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg></div>
+                <div><div class="contact-role">Technician</div><div class="contact-detail">+62-811-3890-200</div></div>
+            </div>
+            <div class="contact-card">
+                <div class="icon-box" style="color: #a682ff;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg></div>
+                <div><div class="contact-role">Email</div><div class="contact-detail">stamet.ngurahrai@bmkg.go.id</div></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+<!-- Editor koreksi forecast: perubahan diterapkan pada slide output, bukan API/model mentah. -->
+<div id="forecast-editor-modal" class="forecast-modal" hidden aria-hidden="true">
+    <div class="forecast-dialog" role="dialog" aria-modal="true" aria-labelledby="forecast-editor-title">
+        <div class="forecast-editor-head">
+            <div><h2 id="forecast-editor-title">Review Prakiraan Holding Area</h2><p id="forecast-editor-validity">Memuat data...</p></div>
+            <button type="button" id="forecast-editor-close" class="forecast-editor-close" title="Tutup editor" aria-label="Tutup editor">×</button>
+        </div>
+        <div class="forecast-editor-scroll" id="forecast-editor-scroll">
+            <div class="forecast-editor-info" id="forecast-editor-info" role="status">Menyiapkan prakiraan...</div>
+            <div class="forecast-editor-operator" id="forecast-editor-operator" hidden>
+                <label>Nama forecaster (wajib jika ada koreksi)
+                    <input id="forecast-forecaster" maxlength="70" autocomplete="name" placeholder="Nama forecaster yang memvalidasi">
+                </label>
+                <label>Dasar/alasan koreksi (wajib jika ada koreksi)
+                    <textarea id="forecast-reason" maxlength="300" rows="2" placeholder="Mis. penyesuaian berdasarkan pengamatan, radar, satelit, analisis sinoptik, atau koordinasi operasional"></textarea>
+                </label>
+            </div>
+            <div id="forecast-editor-rows"></div>
+            <div id="forecast-editor-error" class="forecast-editor-error" role="alert"></div>
+        </div>
+        <div class="forecast-editor-foot">
+            <span id="forecast-editor-stat" class="forecast-editor-stat">Belum ada data</span>
+            <button type="button" id="forecast-editor-reset" class="btn-editor-secondary" disabled>Reset Semua</button>
+            <button type="button" id="forecast-editor-audit" class="btn-editor-secondary" disabled title="Simpan catatan model dan koreksi dalam format JSON">Log Koreksi</button>
+            <button type="button" id="forecast-editor-jpg" class="btn-editor-jpg" disabled>📷 Ekspor JPG</button>
+            <button type="button" id="forecast-editor-pdf" class="btn-editor-pdf" disabled>📄 Ekspor PDF</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const waypoints = [
+        { name: "BEPTA", lat: -8.01278, lon: 114.7117, labelLat: -7.3, labelLon: 113.2, elbowLat: -7.3, elbowLon: 114.0, sector: "Sektor Barat Laut", fls: [{level: 500, label: 'FL180'}, {level: 400, label: 'FL240'}] },
+        { name: "ESKOG", lat: -8.41694, lon: 114.7028, labelLat: -8.0, labelLon: 113.2, elbowLat: -8.0, elbowLon: 114.0, sector: "Sektor Barat", fls: [{level: 850, label: 'FL050'}, {level: 700, label: 'FL100'}] },
+        { name: "GODEV", lat: -8.915, lon: 114.4214, labelLat: -8.7, labelLon: 113.2, elbowLat: -8.7, elbowLon: 114.0, sector: "Sektor Barat (Pendekatan Utama)", fls: [{level: 700, label: 'FL100'}, {level: 500, label: 'FL180'}, {level: 400, label: 'FL240'}] },
+        { name: "GOSAN", lat: -9.05333, lon: 114.9836, labelLat: -9.4, labelLon: 113.2, elbowLat: -9.4, elbowLon: 114.2, sector: "Sektor Barat Daya (Aktif RWY 27)", fls: [{level: 700, label: 'FL100'}, {level: 500, label: 'FL180'}] },
+        { name: "IDGON", lat: -9.26556, lon: 115.1614, labelLat: -10.1, labelLon: 113.2, elbowLat: -10.1, elbowLon: 114.2, sector: "Sektor Barat Daya Luar", fls: [{level: 700, label: 'FL100'}, {level: 500, label: 'FL180'}] },
+
+        { name: "VIDIL", lat: -7.50944, lon: 115.1217, labelLat: -7.3, labelLon: 117.2, elbowLat: -7.3, elbowLon: 115.8, sector: "Sektor Timur Laut", fls: [{level: 500, label: 'FL180'}, {level: 400, label: 'FL240'}] },
+        { name: "MAGUR", lat: -8.28028, lon: 115.1667, labelLat: -8.0, labelLon: 117.2, elbowLat: -8.0, elbowLon: 115.8, sector: "Sektor Timur", fls: [{level: 700, label: 'FL100'}, {level: 500, label: 'FL180'}] },
+        { name: "KHUTA", lat: -8.75467, lon: 114.9109, labelLat: -8.7, labelLon: 117.2, elbowLat: -8.7, elbowLon: 115.8, sector: "Sektor Timur (Khusus RWY 09)", fls: [{level: 850, label: 'FL050'}] },
+        { name: "BENOA", lat: -8.73917, lon: 115.3983, labelLat: -9.4, labelLon: 117.2, elbowLat: -9.4, elbowLon: 116.0, sector: "Sektor Timur (Khusus RWY 27)", fls: [{level: 850, label: 'FL050'}] },
+        { name: "MAVDU", lat: -9.05511, lon: 115.3406, labelLat: -10.1, labelLon: 117.2, elbowLat: -10.1, elbowLon: 116.0, sector: "Sektor Tenggara (Khusus RWY 09)", fls: [{level: 850, label: 'FL050'}, {level: 700, label: 'FL100'}] },
+
+        { name: "GUMKA", lat: -9.735, lon: 115.16, labelLat: -10.6, labelLon: 113.4, elbowLat: -10.2, elbowLon: 113.4, sector: "Sektor Selatan / Tenggara", fls: [{level: 500, label: 'FL180'}, {level: 400, label: 'FL240'}] },
+        { name: "LELES", lat: -9.31528, lon: 115.6603, labelLat: -10.6, labelLon: 115.2, elbowLat: -10.2, elbowLon: 115.2, sector: "Sektor Tenggara", fls: [{level: 400, label: 'FL240'}] },
+        { name: "SARAV", lat: -9.05694, lon: 115.8097, labelLat: -10.6, labelLon: 117.0, elbowLat: -10.2, elbowLon: 117.0, sector: "Sektor Tenggara (Khusus RWY 27)", fls: [{level: 850, label: 'FL050'}, {level: 700, label: 'FL100'}] }
+    ];
+
+    const satelliteMap = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution: '&copy; Esri' });
+    const osmMap = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OSM' });
+
+    const map = L.map('map', { center: [-8.7, 115.2], zoom: 8, layers: [satelliteMap], preferCanvas: true });
+    L.control.layers({ "Satelit (Esri)": satelliteMap, "OpenStreetMap (OSM)": osmMap }).addTo(map);
+
+    let currentWeatherData = null; 
+    let currentWaypoint = null;
+    let meteogramChart, airgramChart;
+    let captureLayerGroup = L.featureGroup();
+
+    // Lifecycle popup: sembunyikan panel saat tidak ada waypoint terbuka.
+    // Token mencegah respons API yang terlambat memunculkan kembali panel.
+    let activeHoldingMarker = null;
+    let holdingDataToken = 0;
+    const chartSection = document.getElementById('chartSection');
+    const chartLoading = document.getElementById('chartLoading');
+
+    function showHoldingDetails(wp) {
+        chartSection.hidden = false;
+        chartSection.classList.add('is-loading');
+        chartLoading.textContent = 'Sedang mengambil data cuaca...';
+        document.getElementById('locationName').textContent = `${wp.name} (${wp.lat.toFixed(4)}, ${wp.lon.toFixed(4)})`;
+    }
+
+    function hideHoldingDetails() {
+        chartSection.hidden = true;
+        chartSection.classList.add('is-loading');
+        currentWeatherData = null;
+        currentWaypoint = null;
+        if (meteogramChart) { meteogramChart.destroy(); meteogramChart = null; }
+        if (airgramChart) { airgramChart.destroy(); airgramChart = null; }
+    }
+
+    function getActiveForecastBlock() {
+        const now = new Date(); const utcHour = now.getUTCHours();
+        let blockStartHour = 0; let blockDate = new Date(now);
+        if (utcHour >= 21) { blockStartHour = 0; blockDate.setUTCDate(blockDate.getUTCDate() + 1); } 
+        else if (utcHour >= 15) { blockStartHour = 18; } 
+        else if (utcHour >= 9) { blockStartHour = 12; } 
+        else if (utcHour >= 3) { blockStartHour = 6; } 
+        else { blockStartHour = 0; }
+        blockDate.setUTCHours(blockStartHour, 0, 0, 0);
+        const blockStartMs = blockDate.getTime();
+        return { startHour: blockStartHour, endHour: (blockStartHour + 6) % 24, startMs: blockStartMs, endMs: blockStartMs + (6 * 60 * 60 * 1000), dateObj: blockDate };
+    }
+
+    function getMode(arr) {
+        if (!arr || arr.length === 0) return null;
+        const counts = {}; let maxCount = 0; let mode = arr[0];
+        for (let el of arr) {
+            if (el == null) continue;
+            counts[el] = (counts[el] || 0) + 1;
+            if (counts[el] > maxCount) { maxCount = counts[el]; mode = el; }
+        } return mode;
+    }
+
+    function getMedian(arr) {
+        if (!arr || arr.length === 0) return 0;
+        const filtered = arr.filter(x => x != null); if (filtered.length === 0) return 0;
+        filtered.sort((a, b) => a - b);
+        const mid = Math.floor(filtered.length / 2);
+        return filtered.length % 2 !== 0 ? filtered[mid] : (filtered[mid - 1] + filtered[mid]) / 2;
+    }
+
+    function getRiskLevel(wCode) { if (wCode >= 95 || wCode === 82) return 'bg-red'; if ((wCode >= 63 && wCode <= 65) || (wCode >= 80 && wCode <= 81)) return 'bg-orange'; if (wCode >= 45 && wCode <= 61 || wCode === 3) return 'bg-yellow'; return 'bg-green'; }
+    function getCompassDirection(degree) {
+        if (degree === undefined || degree === null) return '-';
+        const val = Math.floor((degree / 22.5) + 0.5);
+        const arr = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
+        return arr[(val % 16)];
+    }
+    function getWeatherDescEN(code) { if (code === 0) return 'Clear'; if (code === 1) return 'Mainly Clear'; if (code === 2) return 'Partly Cloudy'; if (code === 3) return 'Cloudy'; if (code === 45 || code === 48) return 'Foggy'; if (code >= 51 && code <= 55) return 'Drizzle'; if (code === 61 || code === 80) return 'Light Rain'; if (code === 63 || code === 81) return 'Moderate Rain'; if (code === 65 || code === 82) return 'Heavy Rain'; if (code === 95) return 'Thunderstorm'; if (code === 96) return 'Thunderstorm with Hail'; return 'Unknown'; }
+    function getWeatherDescID(code) { if (code === 0) return 'Cerah'; if (code === 1) return 'Cerah Berawan'; if (code === 2) return 'Berawan Sebagian'; if (code === 3) return 'Berawan'; if (code === 45 || code === 48) return 'Berkabut'; if (code >= 51 && code <= 55) return 'Gerimis'; if (code === 61 || code === 80) return 'Hujan Ringan'; if (code === 63 || code === 81) return 'Hujan Sedang'; if (code === 65 || code === 82) return 'Hujan Lebat'; if (code === 95) return 'Badai Petir'; if (code === 96) return 'Badai Petir dengan Hujan Es'; return 'Tidak Diketahui'; }
+    function getWeatherIconUrl(code, timeStr) {
+        const dateObj = new Date(timeStr.includes('+') || timeStr.includes('Z') ? timeStr : timeStr + '+08:00');
+        const isDay = dateObj.getHours() >= 6 && dateObj.getHours() <= 17;
+        return buildWeatherIcon(code, isDay);
+    }
+    function buildWeatherIcon(code, isDay) {
+        const sky = isDay
+            ? '<circle cx="22" cy="18" r="11" fill="#FFB300" stroke="#F57C00" stroke-width="2" />'
+            : '<path d="M24 7a11 11 0 1 0 11 16A13 13 0 1 1 24 7z" fill="#A7D8FF" stroke="#7BB3E6" stroke-width="2" />';
+        const sunCloud = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">${sky}<g><circle cx="27" cy="31" r="9" fill="#EAF6FF"/><circle cx="37" cy="29" r="11" fill="#EAF6FF"/><circle cx="46" cy="33" r="8" fill="#EAF6FF"/><rect x="18" y="33" width="34" height="10" rx="5" fill="#EAF6FF"/><path d="M18 38h34" stroke="#CFDFEB" stroke-width="2"/></g></svg>`;
+        const cloudOnly = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><g><circle cx="22" cy="31" r="10" fill="#EAF6FF"/><circle cx="34" cy="28" r="13" fill="#EAF6FF"/><circle cx="46" cy="33" r="10" fill="#EAF6FF"/><rect x="14" y="33" width="40" height="11" rx="6" fill="#EAF6FF"/><path d="M14 39h40" stroke="#CFDFEB" stroke-width="2"/></g></svg>`;
+        const fog = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">${sky}<g opacity="0.92"><circle cx="24" cy="31" r="10" fill="#EAF6FF"/><circle cx="36" cy="28" r="12" fill="#EAF6FF"/><circle cx="47" cy="33" r="9" fill="#EAF6FF"/><rect x="15" y="33" width="40" height="11" rx="6" fill="#EAF6FF"/></g><path d="M12 44h40" stroke="#DDE7EF" stroke-width="4" stroke-linecap="round"/><path d="M18 50h34" stroke="#DDE7EF" stroke-width="4" stroke-linecap="round"/></svg>`;
+        const drizzle = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><g><circle cx="22" cy="31" r="10" fill="#EAF6FF"/><circle cx="34" cy="28" r="13" fill="#EAF6FF"/><circle cx="46" cy="33" r="10" fill="#EAF6FF"/><rect x="14" y="33" width="40" height="11" rx="6" fill="#EAF6FF"/><path d="M14 39h40" stroke="#CFDFEB" stroke-width="2"/></g><g fill="#8AC6FF"><circle cx="24" cy="49" r="2.2"/><circle cx="34" cy="52" r="2.2"/><circle cx="44" cy="49" r="2.2"/></g></svg>`;
+        const lightRain = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><g><circle cx="22" cy="31" r="10" fill="#EAF6FF"/><circle cx="34" cy="28" r="13" fill="#EAF6FF"/><circle cx="46" cy="33" r="10" fill="#EAF6FF"/><rect x="14" y="33" width="40" height="11" rx="6" fill="#EAF6FF"/><path d="M14 39h40" stroke="#CFDFEB" stroke-width="2"/></g><g stroke="#77B8FF" stroke-width="3" stroke-linecap="round"><path d="M23 46l-2 6"/><path d="M33 48l-2 6"/><path d="M43 46l-2 6"/></g></svg>`;
+        const moderateRain = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><g><circle cx="22" cy="31" r="10" fill="#EAF6FF"/><circle cx="34" cy="28" r="13" fill="#EAF6FF"/><circle cx="46" cy="33" r="10" fill="#EAF6FF"/><rect x="14" y="33" width="40" height="11" rx="6" fill="#EAF6FF"/><path d="M14 39h40" stroke="#CFDFEB" stroke-width="2"/></g><g stroke="#4DA3FF" stroke-width="3.4" stroke-linecap="round"><path d="M20 45l-3 9"/><path d="M29 47l-3 9"/><path d="M38 45l-3 9"/><path d="M47 47l-3 9"/></g></svg>`;
+        const heavyRain = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><g><circle cx="22" cy="31" r="10" fill="#DCEEFF"/><circle cx="34" cy="28" r="13" fill="#DCEEFF"/><circle cx="46" cy="33" r="10" fill="#DCEEFF"/><rect x="14" y="33" width="40" height="11" rx="6" fill="#DCEEFF"/><path d="M14 39h40" stroke="#BFCFE1" stroke-width="2"/></g><g stroke="#2A86F3" stroke-width="4" stroke-linecap="round"><path d="M18 45l-4 11"/><path d="M27 45l-4 11"/><path d="M36 45l-4 11"/><path d="M45 45l-4 11"/><path d="M54 45l-4 11"/></g></svg>`;
+        const thunder = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><g><circle cx="22" cy="31" r="10" fill="#BBC6D4"/><circle cx="34" cy="28" r="13" fill="#BBC6D4"/><circle cx="46" cy="33" r="10" fill="#BBC6D4"/><rect x="14" y="33" width="40" height="11" rx="6" fill="#BBC6D4"/><path d="M14 39h40" stroke="#9AA8BA" stroke-width="2"/></g><g stroke="#4DA3FF" stroke-width="3.4" stroke-linecap="round"><path d="M22 46l-3 9"/><path d="M42 46l-3 9"/></g><path d="M33 42l-6 10h5l-4 10 12-14h-6l4-6z" fill="#FFD54F" stroke="#F9A825" stroke-width="1.4"/></svg>`;
+        const thunderHail = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><g><circle cx="22" cy="31" r="10" fill="#BBC6D4"/><circle cx="34" cy="28" r="13" fill="#BBC6D4"/><circle cx="46" cy="33" r="10" fill="#BBC6D4"/><rect x="14" y="33" width="40" height="11" rx="6" fill="#BBC6D4"/><path d="M14 39h40" stroke="#9AA8BA" stroke-width="2"/></g><g fill="#EDF6FF"><circle cx="22" cy="53" r="2.4"/><circle cx="42" cy="53" r="2.4"/></g><path d="M33 42l-6 10h5l-4 10 12-14h-6l4-6z" fill="#FFD54F" stroke="#F9A825" stroke-width="1.4"/></svg>`;
+
+        let svg = cloudOnly;
+        if (code === 0) svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">${sky}</svg>`;
+        else if (code === 1 || code === 2) svg = sunCloud;
+        else if (code === 3) svg = cloudOnly;
+        else if (code === 45 || code === 48) svg = fog;
+        else if (code >= 51 && code <= 55) svg = drizzle;
+        else if (code === 61 || code === 80) svg = lightRain;
+        else if (code === 63 || code === 81) svg = moderateRain;
+        else if (code === 65 || code === 82) svg = heavyRain;
+        else if (code === 95) svg = thunder;
+        else if (code === 96) svg = thunderHail;
+        return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+    }
+
+    // === RENDER PETA INTERAKTIF ===
+    waypoints.forEach(wp => {
+        const marker = L.circleMarker([wp.lat, wp.lon], { radius: 7, fillColor: "#d32f2f", color: "#ffffff", weight: 2, opacity: 1, fillOpacity: 1 }).addTo(map);
+        marker.bindTooltip(wp.name, { direction: 'top', className: 'waypoint-tooltip', offset: [0, -10] });
+        marker.bindPopup(`<div style="text-align:center; padding: 20px;">Memuat informasi...</div>`);
+
+        marker.on('popupopen', () => {
+            activeHoldingMarker = marker;
+            showHoldingDetails(wp);
+        });
+        marker.on('popupclose', () => {
+            if (activeHoldingMarker !== marker) return;
+            activeHoldingMarker = null;
+            holdingDataToken++; // Batalkan respons asynchronous yang belum selesai.
+            hideHoldingDetails();
+        });
+
+        marker.on('click', async () => {
+            const requestToken = ++holdingDataToken;
+            marker.setPopupContent(`<div style="text-align:center; padding: 20px;">Mengambil data...</div>`);
+            try {
+                const url = `https://api.open-meteo.com/v1/forecast?latitude=${wp.lat}&longitude=${wp.lon}&hourly=temperature_2m,precipitation,weathercode,wind_speed_10m,wind_direction_10m,surface_pressure,wind_speed_200hPa,wind_direction_200hPa,wind_speed_300hPa,wind_direction_300hPa,wind_speed_400hPa,wind_direction_400hPa,wind_speed_500hPa,wind_direction_500hPa,wind_speed_700hPa,wind_direction_700hPa,wind_speed_850hPa,wind_direction_850hPa,wind_speed_925hPa,wind_direction_925hPa,wind_speed_1000hPa,wind_direction_1000hPa&wind_speed_unit=kn&timezone=auto&past_days=0&forecast_days=3&models=gfs_seamless`;
+                const res = await fetch(url);
+                if (!res.ok) throw new Error(`Open-Meteo HTTP ${res.status}`);
+                const data = await res.json();
+                // Popup mungkin sudah ditutup atau pengguna telah memilih waypoint lain.
+                if (requestToken !== holdingDataToken || activeHoldingMarker !== marker || !marker.isPopupOpen()) return;
+                currentWeatherData = data; currentWaypoint = wp;
+                
+                const block = getActiveForecastBlock();
+                let blockIndices = [];
+                for (let i = 0; i < data.hourly.time.length; i++) {
+                    let t = new Date(data.hourly.time[i] + "+08:00").getTime();
+                    if (t >= block.startMs && t < block.endMs) { blockIndices.push(i); }
+                }
+                const fallbackStartIndex = Math.max(0, data.hourly.time.findIndex(t => new Date(t).getTime() > new Date().getTime()) - 1);
+                if (blockIndices.length === 0) blockIndices = [fallbackStartIndex]; 
+
+                let wCodes = blockIndices.map(idx => data.hourly.weathercode[idx]);
+                let repWCode = getMode(wCodes);
+                const weatherText = getWeatherDescEN(repWCode);
+                const midBlockTime = data.hourly.time[blockIndices[Math.floor(blockIndices.length / 2)]];
+                const currentIconUrl = getWeatherIconUrl(repWCode, midBlockTime);
+                
+                let flHtml = '';
+                wp.fls.forEach(fl => {
+                    let speeds = blockIndices.map(idx => data.hourly[`wind_speed_${fl.level}hPa`][idx]);
+                    let dirsText = blockIndices.map(idx => getCompassDirection(data.hourly[`wind_direction_${fl.level}hPa`][idx]));
+                    let repSpeed = Math.round(getMedian(speeds));
+                    let repDirText = getMode(dirsText);
+                    flHtml += `<div class="fl-info"><strong style="width: 48px; display:inline-block; color:#0056b3;">${fl.label}</strong> From ${repDirText} at ${repSpeed} KT</div>`;
+                });
+
+                let blocksHtml = ''; let labelsHtml = '';
+                for (let i = 0; i < 12; i++) {
+                    const dataIndex = fallbackStartIndex + i;
+                    const wCode = data.hourly.weathercode ? data.hourly.weathercode[dataIndex] : undefined;
+                    const timeObj = data.hourly.time ? new Date(data.hourly.time[dataIndex]) : new Date();
+                    const hourUTC = timeObj.getUTCHours().toString().padStart(2, '0');
+                    
+                    const riskClass = wCode !== undefined ? getRiskLevel(wCode) : 'bg-gray';
+                    blocksHtml += `<div class="risk-block ${riskClass}"></div>`;
+                    labelsHtml += `<div class="risk-label">${hourUTC}</div>`;
+                }
+
+                const popupHtml = `
+                    <div style="margin-bottom: 12px; padding-right: 15px;">
+                        <div style="font-size: 16px; font-weight: bold; color: #fff;">${wp.name}</div>
+                        <div style="font-size: 11px; color: #aaa;">1 lapisan • ${wp.lat.toFixed(4)}&deg;, ${wp.lon.toFixed(4)}&deg;</div>
+                    </div>
+                    <div style="font-size: 12px; color: #ccc; margin-bottom: 6px; border-top: 1px solid #444; padding-top: 10px;"><span style="color:#a682ff;">●</span> Area Holding</div>
+                    <div style="font-weight: bold; margin-bottom: 2px; color: #fff;">${wp.name}</div>
+                    <div style="font-size: 12px; color: #aaa; margin-bottom: 12px;">I Gusti Ngurah Rai - Denpasar</div>
+                    <div class="info-row"><span>Sektor:</span> <span style="font-weight:bold; color:#5bc0de;">${wp.sector}</span></div>
+                    <div class="info-row"><span>ICAO:</span> <span style="font-weight:bold; color:#fff;">WADD</span></div>
+                    
+                    <div class="weather-summary-box">
+                        <div class="weather-icon-wrapper"><img src="${currentIconUrl}" alt="weather icon"><div class="cond">${weatherText}</div></div>
+                        <div class="fl-container">${flHtml}</div>
+                    </div>
+
+                    <div style="margin-top: 15px; font-weight: bold; font-size: 11px; color: #fff;">Risk Forecast (UTC)</div>
+                    <div style="display: flex; margin-top: 6px;">${blocksHtml}</div>
+                    <div style="display: flex; margin-top: 2px;">${labelsHtml}</div>
+                    <div class="legend-container">
+                        <div class="legend-item"><div class="legend-color bg-green"></div> Good</div>
+                        <div class="legend-item"><div class="legend-color bg-yellow"></div> Low risk</div>
+                        <div class="legend-item"><div class="legend-color bg-orange"></div> Med risk</div>
+                        <div class="legend-item"><div class="legend-color bg-red"></div> High risk</div>
+                    </div>
+                `;
+                marker.setPopupContent(popupHtml);
+                loadCharts();
+            } catch (err) {
+                if (requestToken !== holdingDataToken || activeHoldingMarker !== marker || !marker.isPopupOpen()) return;
+                marker.setPopupContent(`Gagal memuat cuaca.`);
+                chartLoading.textContent = 'Data tidak berhasil dimuat. Klik waypoint lagi untuk mencoba ulang.';
+            }
+        });
+    });
+
+    // ================================================================
+    // REVIEW FORECASTER: data asli Open-Meteo dipertahankan sebagai basis;
+    // override berlaku hanya untuk produk ekspor dan validitas tertentu.
+    // ================================================================
+    const RUNWAY_WAYPOINTS = {
+        '09': ["VIDIL", "BEPTA", "MAGUR", "ESKOG", "KHUTA", "GODEV", "MAVDU", "IDGON", "LELES", "GUMKA"],
+        '27': ["VIDIL", "BEPTA", "ESKOG", "MAGUR", "GODEV", "BENOA", "GOSAN", "SARAV", "IDGON", "LELES", "GUMKA"]
+    };
+    const WEATHER_CODES = [
+        [0,'Cerah (Clear)'], [1,'Cerah berawan (Mainly clear)'], [2,'Berawan sebagian (Partly cloudy)'],
+        [3,'Berawan (Overcast)'], [45,'Kabut (Fog)'], [51,'Gerimis (Drizzle)'],
+        [61,'Hujan ringan'], [63,'Hujan sedang'], [65,'Hujan lebat'],
+        [95,'Badai petir'], [96,'Badai petir dengan hujan es']
+    ];
+    const FORECAST_DRAFT_PREFIX = 'wadd_fc_review_v1_';
+    const forecastBatchCache = new Map(); // cache data model sementara pada tab browser
+    const FORECAST_BATCH_TTL_MS = 15 * 60 * 1000; // 15 menit: ambil data model terbaru jika dibuka lagi
+    const forecastDraftMemory = new Map(); // fallback jika halaman file:// memblokir localStorage
+    const forecastModal = document.getElementById('forecast-editor-modal');
+    const editorRowsEl = document.getElementById('forecast-editor-rows');
+    const editorInfoEl = document.getElementById('forecast-editor-info');
+    const editorErrorEl = document.getElementById('forecast-editor-error');
+    let forecastEditor = null;
+    let forecastEditorRequestId = 0;
+    let forecastExportBusy = false;
+
+    function safeText(value) {
+        return String(value ?? '').replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
+    }
+    function forecastBlockLabel(block) {
+        const d = block.dateObj;
+        const date = `${String(d.getUTCDate()).padStart(2,'0')} ${d.toLocaleString('en-GB',{month:'short',timeZone:'UTC'}).toUpperCase()} ${d.getUTCFullYear()}`;
+        const start = String(block.startHour).padStart(2,'0');
+        const end = String(block.endHour || 24).padStart(2,'0');
+        return `${start}00–${end}00 UTC (${date})`;
+    }
+    function editorDraftKey(rwy,block) { return `${FORECAST_DRAFT_PREFIX}${rwy}_${block.startMs}`; }
+    function readEditorDraft(rwy,block) {
+        const key=editorDraftKey(rwy,block);
+        try { return JSON.parse(localStorage.getItem(key) || 'null') || forecastDraftMemory.get(key) || null; }
+        catch (_) { return forecastDraftMemory.get(key) || null; }
+    }
+    function getEditorEdited(row) {
+        if (!row) return false;
+        const current = row.value, model = row.model;
+        if (current.weatherCode !== model.weatherCode || current.weatherText.trim()) return true;
+        return row.wp.fls.some(fl => {
+            const c = current.winds[fl.level], m = model.winds[fl.level];
+            return !c || Number(c.dir) !== Number(m.dir) || Number(c.speed) !== Number(m.speed);
+        });
+    }
+    function saveEditorDraft() {
+        if (!forecastEditor || !forecastEditor.rows) return;
+        const rows = {};
+        for (const row of forecastEditor.rows) {
+            if (getEditorEdited(row)) rows[row.wp.name] = {value:row.value,note:row.note};
+        }
+        const data = {savedAt:new Date().toISOString(),forecaster:document.getElementById('forecast-forecaster').value,
+            reason:document.getElementById('forecast-reason').value,rows};
+        const key=editorDraftKey(forecastEditor.rwy,forecastEditor.block);
+        forecastDraftMemory.set(key,data);
+        try { localStorage.setItem(key,JSON.stringify(data)); }
+        catch (_) { /* localStorage dapat nonaktif; perubahan tersimpan selama tab ini terbuka */ }
+    }
+    function normalizedDirection(values) {
+        // Konsisten dengan produk lama: mode arah mata angin 16 sektor.
+        const directions = values.filter(v => Number.isFinite(v)).map(v=>getCompassDirection(v));
+        const best = getMode(directions);
+        const names = ["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"];
+        return names.indexOf(best) * 22.5;
+    }
+    function summarizeForecastForExport(wp, hourly, block) {
+        if (!hourly || !Array.isArray(hourly.time)) throw new Error('Prakiraan tidak lengkap untuk '+wp.name);
+        const indices=[];
+        hourly.time.forEach((t,i) => {
+            const ms = new Date(t+'+08:00').getTime();
+            if (ms >= block.startMs && ms < block.endMs) indices.push(i);
+        });
+        if (!indices.length) throw new Error('Data validitas '+forecastBlockLabel(block)+' tidak tersedia untuk '+wp.name);
+        const code = getMode(indices.map(i=>hourly.weathercode?.[i]).filter(x=>Number.isFinite(x)));
+        if (!Number.isFinite(code)) throw new Error('Kode cuaca '+wp.name+' tidak tersedia');
+        const winds={};
+        wp.fls.forEach(fl=>{
+            const speeds = indices.map(i=>hourly[`wind_speed_${fl.level}hPa`]?.[i]).filter(Number.isFinite);
+            const dirs = indices.map(i=>hourly[`wind_direction_${fl.level}hPa`]?.[i]).filter(Number.isFinite);
+            if (!speeds.length || !dirs.length) throw new Error('Angin '+fl.label+' pada '+wp.name+' tidak lengkap');
+            winds[fl.level]={speed:Math.round(getMedian(speeds)),dir:normalizedDirection(dirs)};
+        });
+        return {weatherCode:code,weatherText:'',winds,midTime:hourly.time[indices[Math.floor(indices.length/2)]]};
+    }
+    function copyForecastValue(model) {
+        return {weatherCode:model.weatherCode,weatherText:'',winds:Object.fromEntries(Object.entries(model.winds).map(([key,v])=>[key,{...v}]))};
+    }
+    function applyDraftToRows(draft,rows) {
+        if (!draft?.rows || typeof draft.rows !== 'object') return;
+        rows.forEach(row=>{
+            const saved=draft.rows[row.wp.name];
+            if (!saved?.value) return;
+            const value=saved.value;
+            if (Number.isFinite(Number(value.weatherCode))) row.value.weatherCode=Number(value.weatherCode);
+            if (typeof value.weatherText === 'string') row.value.weatherText=value.weatherText.slice(0,38);
+            row.wp.fls.forEach(fl=>{
+                const w=value.winds?.[fl.level];
+                if (w && typeof w.dir==='number' && Number.isFinite(w.dir) && w.dir>=0 && w.dir<=360 &&
+                    typeof w.speed==='number' && Number.isFinite(w.speed) && w.speed>=0 && w.speed<=300) {
+                    row.value.winds[fl.level]={dir:Number(w.dir),speed:Number(w.speed)};
+                }
+            });
+            row.note=typeof saved.note === 'string' ? saved.note.slice(0,140) : '';
+        });
+    }
+    function setForecastBusy(busy) {
+        forecastExportBusy=busy;
+        ['forecast-editor-jpg','forecast-editor-pdf','forecast-editor-audit','forecast-editor-reset'].forEach(id=>{
+            document.getElementById(id).disabled=busy || !forecastEditor?.rows?.length;
+        });
+        document.getElementById('forecast-editor-close').disabled=busy;
+        document.getElementById('btn-gen-09').disabled=busy;
+        document.getElementById('btn-gen-27').disabled=busy;
+    }
+    function showEditorMessage(message,error=false) {
+        editorInfoEl.textContent=message;
+        editorInfoEl.style.borderColor=error?'#bd6658':'#396d88';
+        editorErrorEl.textContent=error?message:'';
+    }
+    function weatherOptions(code) {
+        const opts = WEATHER_CODES.some(o=>o[0]===code) ? WEATHER_CODES : [[code,`Model: ${getWeatherDescEN(code)} (kode ${code})`],...WEATHER_CODES];
+        return opts.map(([c,label])=>`<option value="${c}" ${c===code?'selected':''}>${safeText(label)}</option>`).join('');
+    }
+    function renderForecastEditorRows() {
+        if (!forecastEditor?.rows) return;
+        editorRowsEl.innerHTML=forecastEditor.rows.map(row=>{
+            const wp=row.wp, current=row.value, model=row.model, edited=getEditorEdited(row);
+            const winds=wp.fls.map(fl=>{
+                const m=model.winds[fl.level], c=current.winds[fl.level];
+                return `<div class="forecast-editor-wind"><strong>${safeText(fl.label)}</strong>
+                    <div class="forecast-editor-wind-fields">
+                        <div class="forecast-editor-cell"><label>Arah FROM (°)</label><input type="number" min="0" max="360" step="0.5" data-level="${fl.level}" data-field="dir" value="${c.dir}"></div>
+                        <div class="forecast-editor-cell"><label>Speed (KT)</label><input type="number" min="0" max="300" step="1" data-level="${fl.level}" data-field="speed" value="${c.speed}"></div>
+                    </div><div class="forecast-editor-original">Model: ${getCompassDirection(m.dir)} (${m.dir}°) / ${m.speed} KT</div></div>`;
+            }).join('');
+            return `<div class="forecast-editor-row ${edited?'is-edited':''}" data-wp="${safeText(wp.name)}">
+                <div class="forecast-editor-waypoint">${safeText(wp.name)}<small>${wp.lat.toFixed(4)}°, ${wp.lon.toFixed(4)}°</small></div>
+                <div class="forecast-editor-weather">
+                    <div class="forecast-editor-cell"><label>Kondisi cuaca</label><select data-field="weatherCode">${weatherOptions(current.weatherCode)}</select>
+                        <div class="forecast-editor-original">Model: ${safeText(getWeatherDescEN(model.weatherCode))} (kode ${model.weatherCode})</div></div>
+                    <div class="forecast-editor-cell"><label>Teks cuaca khusus (opsional)</label><input type="text" data-field="weatherText" maxlength="38" placeholder="Mis. Isolated TS" value="${safeText(current.weatherText)}"><div class="forecast-editor-original">Ubah juga kondisi cuaca di atas agar ikon sesuai.</div></div>
+                    <div class="forecast-editor-cell"><label>Catatan titik (opsional)</label><input type="text" data-field="note" maxlength="140" placeholder="Dasar koreksi titik ini" value="${safeText(row.note)}"></div>
+                </div>
+                <div class="forecast-editor-winds">${winds}</div>
+                <div class="forecast-editor-row-actions"><button type="button" class="forecast-editor-reset" data-action="reset" title="Kembalikan ke data model">↺ Reset</button></div>
+            </div>`;
+        }).join('');
+        updateEditorIndicators();
+    }
+    function updateEditorIndicators() {
+        if (!forecastEditor?.rows) return;
+        let changes=0;
+        forecastEditor.rows.forEach(row=>{
+            const edited=getEditorEdited(row);if(edited)changes++;
+            const card=Array.from(editorRowsEl.querySelectorAll('.forecast-editor-row')).find(el=>el.dataset.wp===row.wp.name);
+            if (card) {card.classList.toggle('is-edited',edited);}
+        });
+        document.getElementById('forecast-editor-stat').textContent=`${forecastEditor.rows.length} titik · ${changes} koreksi`;
+    }
+    async function openForecastEditor(rwy) {
+        if (forecastExportBusy) return;
+        if (!RUNWAY_WAYPOINTS[rwy]) return;
+        const loadId=++forecastEditorRequestId;
+        const block=getActiveForecastBlock();
+        forecastEditor={rwy,block,rows:null};
+        map.closePopup();
+        forecastModal.hidden=false;
+        forecastModal.setAttribute('aria-hidden','false');
+        document.body.classList.add('editor-open');
+        document.getElementById('forecast-editor-title').textContent=`Review Prakiraan Holding Area · RWY ${rwy}`;
+        document.getElementById('forecast-editor-validity').textContent=`Valid: ${forecastBlockLabel(block)}`;
+        document.getElementById('forecast-editor-operator').hidden=true;
+        document.getElementById('forecast-forecaster').value='';
+        document.getElementById('forecast-reason').value='';
+        editorRowsEl.innerHTML='';
+        editorErrorEl.textContent='';
+        showEditorMessage('Mengambil data model Open-Meteo untuk setiap titik holding. Data asli tetap dipertahankan.');
+        setForecastBusy(false);
+        try {
+            const filtered=waypoints.filter(w=>RUNWAY_WAYPOINTS[rwy].includes(w.name));
+            const cacheKey=rwy+'_'+block.startMs;
+            const cached=forecastBatchCache.get(cacheKey);
+            let raw=cached && Date.now()-cached.savedAt<FORECAST_BATCH_TTL_MS ? cached.raw : null;
+            if (!raw) {
+                const fields=['weathercode',...new Set(filtered.flatMap(w=>w.fls.flatMap(fl=>[`wind_speed_${fl.level}hPa`,`wind_direction_${fl.level}hPa`])) )];
+                const params=new URLSearchParams({latitude:filtered.map(w=>w.lat).join(','),longitude:filtered.map(w=>w.lon).join(','),
+                    hourly:fields.join(','),wind_speed_unit:'kn',timezone:'Asia/Makassar',forecast_days:'3',models:'gfs_seamless'});
+                const res=await fetch('https://api.open-meteo.com/v1/forecast?'+params.toString());
+                if(!res.ok) throw new Error('HTTP '+res.status+' saat mengambil Open-Meteo');
+                raw=await res.json();
+                if(!Array.isArray(raw) || raw.length!==filtered.length) throw new Error('Jumlah data titik dari Open-Meteo tidak sesuai');
+                forecastBatchCache.set(cacheKey,{savedAt:Date.now(),raw});
+            }
+            if (loadId!==forecastEditorRequestId || forecastModal.hidden) return;
+            const rows=filtered.map((wp,i)=>{
+                const model=summarizeForecastForExport(wp,raw[i].hourly,block);
+                return {wp,model,value:copyForecastValue(model),note:''};
+            });
+            const draft=readEditorDraft(rwy,block);
+            applyDraftToRows(draft,rows);
+            forecastEditor.rows=rows;
+            document.getElementById('forecast-forecaster').value=draft?.forecaster||'';
+            document.getElementById('forecast-reason').value=draft?.reason||'';
+            document.getElementById('forecast-editor-operator').hidden=false;
+            showEditorMessage('Nilai awal adalah prakiraan model GFS Seamless (Open-Meteo). Ubah hanya titik/parameter yang perlu. Koreksi tersimpan otomatis di browser untuk periode validitas ini; grafik Meteogram/Airgram tetap menunjukkan data model.');
+            renderForecastEditorRows();
+            setForecastBusy(false);
+        } catch (e) {
+            if(loadId!==forecastEditorRequestId || forecastModal.hidden)return;
+            console.error('[Forecast review]',e);
+            showEditorMessage('Tidak dapat menyiapkan editor: '+e.message,true);
+            setForecastBusy(false);
+        }
+    }
+    function closeForecastEditor() {
+        if(forecastExportBusy) return;
+        forecastEditorRequestId++;
+        saveEditorDraft();
+        forecastModal.hidden=true;
+        forecastModal.setAttribute('aria-hidden','true');
+        document.body.classList.remove('editor-open');
+    }
+    function updateEditorInput(el) {
+        if(!forecastEditor?.rows || forecastExportBusy)return;
+        const card=el.closest('.forecast-editor-row');
+        if(!card)return;
+        const row=forecastEditor.rows.find(r=>r.wp.name===card.dataset.wp);
+        if(!row)return;
+        const field=el.dataset.field;
+        if(field==='weatherCode')row.value.weatherCode=Number(el.value);
+        else if(field==='weatherText')row.value.weatherText=el.value.slice(0,38);
+        else if(field==='note')row.note=el.value.slice(0,140);
+        else if(field==='speed'||field==='dir'){
+            const level=Number(el.dataset.level);
+            row.value.winds[level][field]=el.value===''?NaN:Number(el.value);
+        }
+        updateEditorIndicators();
+        editorErrorEl.textContent='';
+        saveEditorDraft();
+    }
+    function resetForecastRow(name) {
+        const row=forecastEditor?.rows?.find(r=>r.wp.name===name);if(!row)return;
+        row.value=copyForecastValue(row.model);row.note='';
+        renderForecastEditorRows();saveEditorDraft();
+    }
+    function resetAllForecastRows() {
+        if(!forecastEditor?.rows || !confirm('Kembalikan seluruh titik pada runway ini ke prakiraan model?'))return;
+        forecastEditor.rows.forEach(row=>{row.value=copyForecastValue(row.model);row.note='';});
+        document.getElementById('forecast-reason').value='';
+        renderForecastEditorRows();saveEditorDraft();
+    }
+    function collectEditedRows() { return forecastEditor?.rows?.filter(getEditorEdited)||[]; }
+    function validateForecastReview() {
+        editorErrorEl.textContent='';
+        if(!forecastEditor?.rows?.length) throw new Error('Data prakiraan belum tersedia');
+        if(getActiveForecastBlock().startMs !== forecastEditor.block.startMs) throw new Error('Periode validitas sudah berganti. Tutup lalu buka editor untuk memuat periode terbaru.');
+        for(const row of forecastEditor.rows) {
+            for(const fl of row.wp.fls) {
+                const w=row.value.winds[fl.level];
+                if(!Number.isFinite(w.dir) || w.dir<0 || w.dir>360 || !Number.isFinite(w.speed) || w.speed<0 || w.speed>300)
+                    throw new Error(`Periksa arah (0–360°) dan kecepatan (0–300 KT) pada ${row.wp.name} ${fl.label}.`);
+            }
+        }
+        const changes=collectEditedRows();
+        if(changes.length && !document.getElementById('forecast-forecaster').value.trim()) throw new Error('Isi nama forecaster sebelum mengekspor koreksi manual.');
+        if(changes.length && !document.getElementById('forecast-reason').value.trim()) throw new Error('Isi alasan/dasar koreksi sebelum mengekspor.');
+        return changes;
+    }
+    function forecastAudit() {
+        const changes=validateForecastReview();
+        return {product:'Holding Area Forecast WADD',runway:forecastEditor.rwy,validityUTC:forecastBlockLabel(forecastEditor.block),
+            generatedAtUTC:new Date().toISOString(),model:'GFS Seamless via Open-Meteo',
+            forecaster:document.getElementById('forecast-forecaster').value.trim(),
+            reason:document.getElementById('forecast-reason').value.trim(),
+            adjustedWaypoints:changes.map(row=>({waypoint:row.wp.name,coordinates:{lat:row.wp.lat,lon:row.wp.lon},
+                originalModel:row.model,issuedForecast:row.value,note:row.note.trim()}))};
+    }
+    function downloadForecastAudit() {
+        try {
+            const audit=forecastAudit();
+            const blob=new Blob([JSON.stringify(audit,null,2)],{type:'application/json;charset=utf-8'});
+            const url=URL.createObjectURL(blob);
+            const a=document.createElement('a');a.href=url;
+            a.download=`WADD_RWY${forecastEditor.rwy}_LogKoreksi_${forecastEditor.block.startMs}.json`;
+            a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+        } catch(e) { editorErrorEl.textContent=e.message; }
+    }
+
+    // Ekspor selalu menggunakan nilai hasil review saat ini.
+    // Label MANUAL hanya muncul jika parameter titik berubah dari model.
+    async function generateSlide(rwyConfig,format='jpg') {
+        if(forecastExportBusy || !forecastEditor?.rows || forecastEditor.rwy!==rwyConfig)return;
+        let changes;
+        try {changes=validateForecastReview();}
+        catch(e){editorErrorEl.textContent=e.message;document.getElementById('forecast-editor-scroll').scrollTop=0;return;}
+        if(format==='pdf' && !window.jspdf?.jsPDF) {editorErrorEl.textContent='Modul ekspor PDF gagal dimuat. Periksa koneksi internet, lalu muat ulang halaman.';return;}
+        if(typeof html2canvas!=='function'){editorErrorEl.textContent='Modul ekspor gambar tidak tersedia. Periksa koneksi internet.';return;}
+        setForecastBusy(true);
+        const wrapper=document.getElementById('capture-wrapper');
+        const capHead=document.getElementById('cap-head');
+        const capValid=document.getElementById('cap-valid');
+        const originCenter=map.getCenter(),originZoom=map.getZoom();
+        const oldLabel=document.getElementById('cap-source-text').textContent;
+        const rwy=forecastEditor.rwy;
+        const reviewBlock=forecastEditor.block;
+        try {
+            const docTitle=`Holding_Area_RWY${rwy}_${new Date(reviewBlock.startMs).toISOString().slice(0,16).replace(/[-:T]/g,'')}`;
+            document.getElementById('cap-rwy-title').textContent=`HOLDING AREA FORECAST - RWY ${rwy}`;
+            document.getElementById('cap-time-text').textContent='Valid : '+forecastBlockLabel(reviewBlock);
+            document.getElementById('cap-source-text').textContent='Data: Open-Meteo';
+            forecastModal.hidden=true; // editor tak termasuk pada hasil capture
+            wrapper.classList.add('export-mode');
+            map.invalidateSize();map.setView([-8.8,115.2],8,{animate:false});
+            await new Promise(r=>setTimeout(r,1100));
+            capHead.style.display='flex';capValid.style.display='block';
+            forecastEditor.rows.forEach(row=>{
+                const wp=row.wp, info=row.value, edited=getEditorEdited(row);
+                const weatherText=info.weatherText.trim() || getWeatherDescEN(info.weatherCode);
+                const iconUrl=getWeatherIconUrl(info.weatherCode,row.model.midTime);
+                const boxFlHtml=wp.fls.map(fl=>{
+                    const w=info.winds[fl.level];
+                    const dirEdited = Number(w.dir)!==Number(row.model.winds[fl.level].dir);
+                    const dirInfo=dirEdited?` (${w.dir}°)`:'';
+                    return `<span class="capture-fl">${safeText(fl.label)}: From ${getCompassDirection(w.dir)}${dirInfo} at ${Math.round(w.speed)} Kts</span>`;
+                }).join('');
+                let alignStyle='';
+                if(wp.labelLat < -10.3)alignStyle='transform: translateX(-50%); top: 0px;';
+                else if(wp.labelLon < 115) alignStyle='right: 0; top: -35px;';
+                else alignStyle='left: 0; top: -35px;';
+                const htmlString=`<div style="position:relative;width:0;height:0;">
+                    <div class="capture-box" style="position:absolute;${alignStyle}">
+                        <div class="capture-title">${safeText(wp.name)}</div>
+                        <div class="capture-cond"><img src="${iconUrl}" crossorigin="anonymous" class="capture-icon" alt="cuaca">
+                            <span>${safeText(weatherText)}</span></div>
+                        ${boxFlHtml}
+                    </div></div>`;
+                L.polyline([[wp.lat,wp.lon],[wp.elbowLat,wp.elbowLon],[wp.labelLat,wp.labelLon]],
+                    {color:'#fff',dashArray:'4, 6',weight:2,opacity:.9}).addTo(captureLayerGroup);
+                const icon=L.divIcon({className:'custom-capture-label',html:htmlString,iconAnchor:[0,0],iconSize:[0,0]});
+                L.marker([wp.labelLat,wp.labelLon],{icon}).addTo(captureLayerGroup);
+            });
+            captureLayerGroup.addTo(map);
+            await new Promise(r=>setTimeout(r,1300));
+            const canvas=await html2canvas(wrapper,{useCORS:true,allowTaint:false,backgroundColor:'#ffffff',scale:1.5});
+            if(format==='pdf') {
+                const {jsPDF}=window.jspdf;
+                const pdf=new jsPDF({orientation:'landscape',unit:'mm',format:[400,225],compress:true});
+                pdf.addImage(canvas.toDataURL('image/jpeg',.91),'JPEG',0,0,400,225,undefined,'FAST');
+                pdf.setProperties({title:`Holding Area Forecast RWY ${rwy}`,subject:`Valid ${forecastBlockLabel(reviewBlock)}`,
+                    author:changes.length?document.getElementById('forecast-forecaster').value.trim():'Stasiun Meteorologi Kelas I I Gusti Ngurah Rai'});
+                pdf.save(`${docTitle}.pdf`);
+            } else {
+                const a=document.createElement('a');a.download=`${docTitle}.jpg`;
+                a.href=canvas.toDataURL('image/jpeg',.92);a.click();
+            }
+            saveEditorDraft();
+        } catch(e) {
+            console.error('Gagal mengekspor forecast:',e);
+            editorErrorEl.textContent='Ekspor gagal: '+e.message+'. Periksa ketersediaan tile peta/logo dan coba kembali.';
+        } finally {
+            capHead.style.display='none';capValid.style.display='none';
+            document.getElementById('cap-rwy-title').textContent='HOLDING AREA FORECAST';
+            document.getElementById('cap-source-text').textContent=oldLabel;
+            wrapper.classList.remove('export-mode');
+            map.invalidateSize();map.setView(originCenter,originZoom,{animate:false});
+            captureLayerGroup.clearLayers();
+            forecastModal.hidden=false;
+            setForecastBusy(false);
+        }
+    }
+    document.getElementById('forecast-editor-close').addEventListener('click',closeForecastEditor);
+    document.getElementById('forecast-editor-reset').addEventListener('click',resetAllForecastRows);
+    document.getElementById('forecast-editor-audit').addEventListener('click',downloadForecastAudit);
+    document.getElementById('forecast-editor-jpg').addEventListener('click',()=>generateSlide(forecastEditor?.rwy,'jpg'));
+    document.getElementById('forecast-editor-pdf').addEventListener('click',()=>generateSlide(forecastEditor?.rwy,'pdf'));
+    document.getElementById('forecast-forecaster').addEventListener('input',()=>{editorErrorEl.textContent='';saveEditorDraft();});
+    document.getElementById('forecast-reason').addEventListener('input',()=>{editorErrorEl.textContent='';saveEditorDraft();});
+    editorRowsEl.addEventListener('input',e=>{
+        if(e.target.matches('input,select,textarea'))updateEditorInput(e.target);
+    });
+    editorRowsEl.addEventListener('change',e=>{
+        if(e.target.matches('input,select,textarea'))updateEditorInput(e.target);
+    });
+    editorRowsEl.addEventListener('click',e=>{
+        const btn=e.target.closest('button[data-action="reset"]');
+        if(btn)resetForecastRow(btn.closest('[data-wp]').dataset.wp);
+    });
+    document.addEventListener('keydown',e=>{
+        if(e.key==='Escape' && !forecastModal.hidden)closeForecastEditor();
+    });
+
+    window.switchTab = function(tabId, clickedButton) {
+        if (chartSection.hidden || chartSection.classList.contains('is-loading')) return;
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.chart-container').forEach(c => c.classList.remove('active'));
+        clickedButton.classList.add('active');
+        document.getElementById(tabId).classList.add('active');
+        if(meteogramChart) meteogramChart.reflow();
+        if(airgramChart) airgramChart.reflow();
+    };
+
+    Highcharts.setOptions({ chart: { backgroundColor: 'transparent', style: { fontFamily: 'sans-serif' } }, title: { text: null }, credits: { enabled: false }, xAxis: { type: 'datetime', labels: { style: { color: '#aaa' } } }, legend: { itemStyle: { color: '#ccc' } }, time: { useUTC: false } });
+
+    function renderMeteogram(hourly) {
+        const timeData = hourly.time.map(t => new Date(t + "+08:00").getTime());
+        
+        const tempData = timeData.map((t, i) => {
+            const iconUrl = getWeatherIconUrl(hourly.weathercode[i] ?? 0, hourly.time[i]);
+            return {
+                x: t, 
+                y: hourly.temperature_2m[i], 
+                weatherCode: hourly.weathercode[i] ?? 0, 
+                pressure: hourly.surface_pressure[i] ?? 0,
+                iconImg: iconUrl, 
+                marker: { symbol: `url(${iconUrl})`, width: 28, height: 28 } 
+            };
+        });
+        
+        const rainData = timeData.map((t, i) => [t, hourly.precipitation[i]]);
+        const windData = timeData.map((t, i) => ({ x: t, value: hourly.wind_speed_10m[i], direction: hourly.wind_direction_10m[i] }));
+
+        if (meteogramChart) meteogramChart.destroy();
+        meteogramChart = Highcharts.chart('meteogram', {
+            yAxis: [
+                { title: { text: 'Suhu (°C)', style: { color: '#ff9800' } }, top: '0%', height: '55%', maxPadding: 0.2, gridLineColor: '#444', labels: { style: { color: '#aaa' } } }, 
+                { title: { text: 'Hujan (mm)', style: { color: '#4fc3f7' } }, top: '60%', height: '25%', min: 0, gridLineColor: '#444', labels: { style: { color: '#aaa' } } },
+                { title: { text: null }, top: '85%', height: '15%', gridLineWidth: 0, labels: { enabled: false } }
+            ],
+            tooltip: { 
+                shared: true, useHTML: true, backgroundColor: 'rgba(255, 255, 255, 0.95)',
+                formatter: function () {
+                    let tempPoint = this.points.find(p => p.series.name === 'Suhu'); 
+                    let rainPoint = this.points.find(p => p.series.name === 'Curah Hujan'); 
+                    let windPoint = this.points.find(p => p.series.name === 'Angin Permukaan');
+                    
+                    let timeStr = Highcharts.dateFormat('%d/%m/%Y %H:%M', this.x) + ' Lokal';
+                    let wCode = tempPoint ? tempPoint.point.weatherCode : 0; 
+                    let iconImg = tempPoint ? tempPoint.point.iconImg : ''; 
+                    let desc = getWeatherDescID(wCode);
+                    let temp = tempPoint ? tempPoint.y.toFixed(1) : '-'; 
+                    let rain = rainPoint ? rainPoint.y.toFixed(1) : '0'; 
+                    let press = tempPoint ? tempPoint.point.pressure.toFixed(0) : '-'; 
+                    let wSpeed = windPoint ? windPoint.point.value : '-'; 
+                    let wDirDeg = windPoint ? windPoint.point.direction : null; 
+                    let wDirCompass = getCompassDirection(wDirDeg);
+                    
+                    return `<div class="custom-tooltip"><span class="time">${timeStr}</span><span class="desc"><img src="${iconImg}" style="width:28px; height:28px; background:#444; border-radius:50%;"> ${desc}</span><br/><span style="color:#d9534f">🌡️ Suhu: ${temp}°C</span><br/><span style="color:#5bc0de">💧 Hujan: ${rain} mm</span><br/><span style="color:#f0ad4e">⏱️ Tekanan: ${press} hPa</span><br/><span style="color:#5cb85c">💨 Angin: ${wSpeed} KT (From ${wDirCompass}, ${wDirDeg}&deg;)</span></div>`;
+                }
+            },
+            series: [
+                { name: 'Suhu', type: 'spline', data: tempData, color: '#ff9800', zIndex: 2, yAxis: 0, dataLabels: { enabled: true, format: '{y}°', style: { color: '#ff9800', textOutline: 'none', fontWeight: 'bold' }, y: -25 } },
+                { name: 'Curah Hujan', type: 'column', data: rainData, color: '#4fc3f7', zIndex: 1, yAxis: 1 },
+                { name: 'Angin Permukaan', type: 'windbarb', data: windData, color: '#fff', vectorLength: 12, yAxis: 2, yOffset: 0 }
+            ]
+        });
+    }
+
+    function renderAirgram(hourly) {
+        const timeData = hourly.time.map(t => new Date(t + "+08:00").getTime());
+        const levels = [200, 300, 400, 500, 700, 850, 925, 1000];
+        
+        const windSeries = levels.map(level => {
+            return {
+                name: `${level} hPa`, type: 'windbarb', color: '#fff', vectorLength: 12,
+                data: timeData.map((t, i) => ({ x: t, y: level, value: hourly[`wind_speed_${level}hPa`][i], direction: hourly[`wind_direction_${level}hPa`][i] }))
+            };
+        });
+        
+        if (airgramChart) airgramChart.destroy();
+        airgramChart = Highcharts.chart('airgram', {
+            chart: { marginRight: 20 },
+            yAxis: { 
+                title: { text: 'Tekanan (hPa)', style: { color: '#aaa' } }, 
+                reversed: true, 
+                min: 200, max: 1000, 
+                tickPositions: levels, gridLineColor: '#555', labels: { style: { color: '#aaa' } } 
+            },
+            tooltip: {
+                useHTML: true,
+                backgroundColor: 'rgba(255, 255, 255, 0.95)',
+                formatter: function() {
+                    const timeStr = Highcharts.dateFormat('%A, %d %b, %H:%M', this.x) + ' Lokal';
+                    const speed = Math.round(this.point.value);
+                    const dirDeg = this.point.direction;
+                    const dirCompass = getCompassDirection(dirDeg);
+
+                    return `<div class="custom-tooltip">
+                        <span class="time">${timeStr}</span>
+                        <span style="color:#111; font-weight:bold; display:block; margin-bottom:4px;">Ketinggian: ${this.series.name}</span>
+                        <span style="color:#0056b3; font-weight:bold;">💨 Kecepatan: ${speed} KT</span><br/>
+                        <span style="color:#d9534f; font-weight:bold;">🧭 Arah: From ${dirCompass} (${dirDeg}&deg;)</span>
+                    </div>`;
+                }
+            },
+            plotOptions: { windbarb: { grouping: false, pointPlacement: 'on' } },
+            series: windSeries
+        });
+    }
+
+    window.loadCharts = function() {
+        if (!currentWeatherData || !currentWaypoint || !activeHoldingMarker || !activeHoldingMarker.isPopupOpen()) return;
+        chartSection.hidden = false;
+        chartSection.classList.remove('is-loading');
+        document.getElementById('locationName').innerText = `${currentWaypoint.name} (${currentWaypoint.lat.toFixed(4)}, ${currentWaypoint.lon.toFixed(4)})`;
+        renderMeteogram(currentWeatherData.hourly);
+        renderAirgram(currentWeatherData.hourly);
+        document.getElementById('chartSection').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    // ================================================================
+    // ANIMATED WIND FLOW – grid Open-Meteo (GFS Seamless) + Leaflet Canvas
+    // Tidak mengubah query dan fungsi pop-up waypoint, Meteogram, Airgram,
+    // atau generateSlide() yang telah ada sebelumnya.
+    // ================================================================
+    ;(() => {
+        'use strict';
+        // 9 x 11 = 99 lokasi / level. Satu request batch tetap dihitung
+        // berdasarkan JUMLAH LOKASI oleh Open-Meteo (bukan 1 call gratis).
+        const WIND_ROWS = 9;
+        const WIND_COLS = 11;
+        const CACHE_TTL_MS = 2 * 60 * 60 * 1000; // 2 jam
+        const KNOT_TO_MS = 0.514444;
+        const M_PER_DEGREE = 111320;
+        const PARTICLE_SPEEDUP = 2600; // visual saja, bukan waktu fisik
+        const statusEl = document.getElementById('wind-flow-status');
+        const levelEl = document.getElementById('wind-level');
+        const timeEl = document.getElementById('wind-time');
+        const enabledEl = document.getElementById('wind-enabled');
+        const refreshEl = document.getElementById('wind-refresh');
+        const wrapper = document.getElementById('capture-wrapper');
+
+        let gridVersion = 0;
+        let gridGeometry = null;
+        let activeRequest = 0;
+        let requestAbort = null;
+        let activeData = null;
+        const windCache = new Map();
+
+        // Pane di BAWAH marker dan garis holding area: waypoint tetap terlihat.
+        map.createPane('windFlowPane');
+        map.getPane('windFlowPane').style.zIndex = 350;
+        map.getPane('windFlowPane').style.pointerEvents = 'none';
+
+        function labelStatus(text, isError = false) {
+            statusEl.textContent = text;
+            statusEl.style.color = isError ? '#ffb8a9' : '#bfe2f0';
+        }
+        function captureActive() { return wrapper.classList.contains('export-mode'); }
+
+        function makeGeometry() {
+            // Wilayah mengikuti viewport SAAT request, dengan buffer 15%.
+            // Panning jauh di luar wilayah: klik tombol Perbarui.
+            const bounds = map.getBounds().pad(.15);
+            const south = Math.max(-85, bounds.getSouth());
+            const north = Math.min(85, bounds.getNorth());
+            const west = bounds.getWest();
+            const east = bounds.getEast();
+            const dLat = (north - south) / (WIND_ROWS - 1);
+            const dLon = (east - west) / (WIND_COLS - 1);
+            const lats = [], lons = [];
+            for (let row = 0; row < WIND_ROWS; row++) {
+                for (let col = 0; col < WIND_COLS; col++) {
+                    lats.push((south + row * dLat).toFixed(5));
+                    lons.push((west + col * dLon).toFixed(5));
+                }
+            }
+            return {south, north, west, east, dLat, dLon,
+                    rows: WIND_ROWS, cols: WIND_COLS, lats, lons};
+        }
+
+        function interpVector(field, lat, lon) {
+            const g = field.geometry;
+            if (lat < g.south || lat > g.north || lon < g.west || lon > g.east) return null;
+            const fy = Math.max(0, Math.min(g.rows - 1.0000001, (lat - g.south) / g.dLat));
+            const fx = Math.max(0, Math.min(g.cols - 1.0000001, (lon - g.west) / g.dLon));
+            const y = Math.floor(fy), x = Math.floor(fx);
+            const a = fx - x, b = fy - y;
+            const i00 = y * g.cols + x;
+            const i10 = i00 + 1;
+            const i01 = i00 + g.cols;
+            const i11 = i01 + 1;
+            const c00 = field.vectors[i00], c10 = field.vectors[i10];
+            const c01 = field.vectors[i01], c11 = field.vectors[i11];
+            if (!c00 || !c10 || !c01 || !c11) return null;
+            const w00 = (1-a)*(1-b), w10 = a*(1-b), w01 = (1-a)*b, w11 = a*b;
+            const u = c00.u*w00 + c10.u*w10 + c01.u*w01 + c11.u*w11;
+            const v = c00.v*w00 + c10.v*w10 + c01.v*w01 + c11.v*w11;
+            return {u,v, speed:Math.hypot(u,v)};
+        }
+
+        class WindParticleLayer extends L.Layer {
+            onAdd(targetMap) {
+                this.map = targetMap;
+                this.canvas = L.DomUtil.create('canvas', 'wind-particles-canvas');
+                this.canvas.style.position = 'absolute';
+                this.canvas.style.pointerEvents = 'none';
+                this.canvas.style.mixBlendMode = 'screen';
+                this.map.getPane('windFlowPane').appendChild(this.canvas);
+                this.ctx = this.canvas.getContext('2d', {alpha:true});
+                this.particles = [];
+                this._moving = false;
+                this._lastFrame = 0;
+                this._frameHandler = this._animate.bind(this);
+                this._onResize = this._resize.bind(this);
+                this._onMoveStart = () => {this._moving = true;this.canvas.style.visibility='hidden';};
+                this._onMoveEnd = () => {this._moving = false;this._resize();this.canvas.style.visibility='visible';};
+                targetMap.on('resize', this._onResize);
+                targetMap.on('movestart zoomstart', this._onMoveStart);
+                targetMap.on('moveend zoomend', this._onMoveEnd);
+                this._resize();
+                this.resume();
+            }
+            onRemove(targetMap) {
+                this.pause();
+                targetMap.off('resize', this._onResize);
+                targetMap.off('movestart zoomstart', this._onMoveStart);
+                targetMap.off('moveend zoomend', this._onMoveEnd);
+                this.canvas.remove();
+            }
+            _resize() {
+                if (!this.map || !this.canvas) return;
+                const size = this.map.getSize();
+                // Canvas cocok dengan pixel ukuran viewport; atur posisi relatif
+                // terhadap overlay pane saat Leaflet menggeser mapPane.
+                L.DomUtil.setPosition(this.canvas, this.map.containerPointToLayerPoint([0,0]));
+                const w = Math.max(1, Math.round(size.x));
+                const h = Math.max(1, Math.round(size.y));
+                this.canvas.width = w;
+                this.canvas.height = h;
+                this.canvas.style.width = w + 'px';
+                this.canvas.style.height = h + 'px';
+                this.particles = [];
+            }
+            setField(field) {
+                this.field = field;
+                if (this.ctx) this.ctx.clearRect(0,0,this.canvas.width,this.canvas.height);
+                this.particles = [];
+                this.resume();
+            }
+            _seed() {
+                if (!this.field || !this.map) return null;
+                const view = this.map.getBounds();
+                const geo = this.field.geometry;
+                const west = Math.max(view.getWest(), geo.west);
+                const east = Math.min(view.getEast(), geo.east);
+                const south = Math.max(view.getSouth(), geo.south);
+                const north = Math.min(view.getNorth(), geo.north);
+                if (east <= west || north <= south) return null;
+                for (let n = 0; n < 7; n++) {
+                    const lat = south + Math.random()*(north-south);
+                    const lon = west + Math.random()*(east-west);
+                    if (interpVector(this.field,lat,lon)) {
+                        return {lat,lon,age:0,maxAge:60+Math.random()*130};
+                    }
+                }
+                return null;
+            }
+            _animate(now) {
+                this.raf = null;
+                if (!this.running) return;
+                this.raf = requestAnimationFrame(this._frameHandler);
+                if (!this.field || this._moving || document.hidden || captureActive()) {
+                    this._lastFrame = now;
+                    return;
+                }
+                const dt = this._lastFrame ? Math.min(.06,(now-this._lastFrame)/1000) : .033;
+                if (dt < 0.025) return; // maksimal sekitar 40 frame/detik
+                this._lastFrame = now;
+                const ctx = this.ctx, w = this.canvas.width, h = this.canvas.height;
+                ctx.globalCompositeOperation = 'destination-in';
+                ctx.fillStyle = 'rgba(0,0,0,.88)';
+                ctx.fillRect(0,0,w,h);
+                ctx.globalCompositeOperation = 'source-over';
+                ctx.lineCap = 'round';
+                const target = w < 600 ? 240 : 470;
+                while (this.particles.length < target) this.particles.push(this._seed());
+                for (let i = 0; i < this.particles.length; i++) {
+                    let p = this.particles[i];
+                    if (!p || p.age >= p.maxAge) {
+                        this.particles[i] = this._seed(); continue;
+                    }
+                    const wind = interpVector(this.field,p.lat,p.lon);
+                    if (!wind || wind.speed < .1) {
+                        this.particles[i] = this._seed();continue;
+                    }
+                    const cosLat = Math.max(.12,Math.cos(p.lat*Math.PI/180));
+                    const nextLat = p.lat + wind.v * PARTICLE_SPEEDUP * dt / M_PER_DEGREE;
+                    const nextLon = p.lon + wind.u * PARTICLE_SPEEDUP * dt / (M_PER_DEGREE*cosLat);
+                    const start = this.map.latLngToContainerPoint([p.lat,p.lon]);
+                    const end = this.map.latLngToContainerPoint([nextLat,nextLon]);
+                    if (end.x < 0 || end.x > w || end.y < 0 || end.y > h ||
+                        Math.abs(end.x-start.x) > 16 || Math.abs(end.y-start.y) > 16) {
+                        this.particles[i] = this._seed();continue;
+                    }
+                    const opacity = .4 + Math.min(.52,wind.speed/40);
+                    ctx.beginPath();
+                    ctx.strokeStyle = `rgba(155,232,255,${opacity.toFixed(2)})`;
+                    ctx.lineWidth = wind.speed > 13 ? 1.55 : 1.2;
+                    ctx.moveTo(start.x,start.y);
+                    ctx.lineTo(end.x,end.y);
+                    ctx.stroke();
+                    p.lat = nextLat; p.lon = nextLon; p.age++;
+                }
+            }
+            pause() {
+                this.running = false;
+                if (this.raf != null) cancelAnimationFrame(this.raf);
+                this.raf = null;
+                if (this.canvas) this.canvas.style.display = 'none';
+            }
+            resume() {
+                if (!this.canvas || !this.field || captureActive() || !enabledEl.checked) return;
+                this.canvas.style.display = '';
+                if (!this.running) {
+                    this.running = true;
+                    this._lastFrame = 0;
+                    this.raf = requestAnimationFrame(this._frameHandler);
+                }
+            }
+        }
+
+        const layer = new WindParticleLayer();
+        layer.addTo(map);
+        layer.pause();
+
+        function buildFieldFromResponse(cached, hourOffset) {
+            const times = cached[0]?.hourly?.time;
+            if (!Array.isArray(times) || !times.length) throw new Error('Waktu prakiraan tidak tersedia');
+            const target = Date.now() + hourOffset * 3600000;
+            let idx = 0, nearest = Infinity;
+            for (let i = 0; i < times.length; i++) {
+                const distance = Math.abs(Date.parse(times[i]+'Z') - target);
+                if (distance < nearest) {nearest = distance;idx = i;}
+            }
+            // 'meteorological direction' = arah ASAL angin.
+            // Konversi menuju arah gerakan udara: u=-V*sin(dir), v=-V*cos(dir).
+            const varSuffix = levelEl.value === '10m' ? '10m' : levelEl.value+'hPa';
+            const vectors = cached.map(obj => {
+                const speed = obj?.hourly?.['wind_speed_'+varSuffix]?.[idx];
+                const direction = obj?.hourly?.['wind_direction_'+varSuffix]?.[idx];
+                if (!Number.isFinite(speed) || !Number.isFinite(direction)) return null;
+                const theta = direction * Math.PI/180;
+                const ms = speed * KNOT_TO_MS;
+                return {u: -ms*Math.sin(theta), v: -ms*Math.cos(theta)};
+            });
+            if (vectors.filter(Boolean).length < 4) throw new Error('Data vektor angin tidak mencukupi');
+            return {geometry:gridGeometry,vectors,validTime:times[idx]};
+        }
+
+        async function loadFlow(force=false) {
+            const token = ++activeRequest;
+            if (requestAbort) {requestAbort.abort();requestAbort = null;}
+            if (!enabledEl.checked) {layer.pause();labelStatus('Animasi dimatikan');return;}
+            if (captureActive()) return;
+            if (!gridGeometry || force) {
+                gridGeometry = makeGeometry();
+                gridVersion++;
+            }
+            const cacheKey = gridVersion + '|' + levelEl.value;
+            const fromCache = windCache.get(cacheKey);
+            let responses = fromCache && Date.now()-fromCache.at < CACHE_TTL_MS ? fromCache.responses : null;
+            const varSuffix = levelEl.value === '10m' ? '10m' : levelEl.value+'hPa';
+            if (!responses) {
+                labelStatus(`Mengambil ${WIND_ROWS*WIND_COLS} grid GFS (${levelEl.value})...`);
+                refreshEl.disabled = true;
+                layer.pause();
+                requestAbort = new AbortController();
+                const params = new URLSearchParams({
+                    latitude:gridGeometry.lats.join(','),
+                    longitude:gridGeometry.lons.join(','),
+                    hourly:`wind_speed_${varSuffix},wind_direction_${varSuffix}`,
+                    wind_speed_unit:'kn',
+                    timezone:'UTC',
+                    forecast_hours:'18',
+                    cell_selection:'nearest',
+                    models:'gfs_seamless'
+                });
+                try {
+                    const res = await fetch('https://api.open-meteo.com/v1/forecast?'+params.toString(),
+                        {signal:requestAbort.signal});
+                    if (!res.ok) {
+                        let info='HTTP '+res.status;
+                        try { const data=await res.json();info=data.reason||info; }catch(_){}
+                        throw new Error(info);
+                    }
+                    const raw = await res.json();
+                    if (token !== activeRequest) return;
+                    responses = Array.isArray(raw) ? raw : [raw];
+                    if (responses.length !== WIND_ROWS*WIND_COLS) {
+                        throw new Error('Jumlah koordinat pada respons tidak sesuai');
+                    }
+                    windCache.set(cacheKey,{at:Date.now(),responses});
+                } catch (e) {
+                    if (token !== activeRequest || e.name === 'AbortError') return;
+                    layer.pause();
+                    labelStatus('Gagal mengambil grid: '+e.message,true);
+                    console.error('[Wind flow]',e);
+                    return;
+                } finally {
+                    if (token === activeRequest) {
+                        refreshEl.disabled = false;
+                        requestAbort = null;
+                    }
+                }
+            }
+            if (token !== activeRequest || !enabledEl.checked) return;
+            try {
+                activeData = buildFieldFromResponse(responses, Number(timeEl.value));
+                layer.setField(activeData);
+                const utcDate = activeData.validTime.replace('T',' ')+' UTC';
+                labelStatus(`${utcDate} · ${WIND_ROWS*WIND_COLS} grid · ${levelEl.value==='10m'?'10 m':levelEl.value+' hPa'}`);
+            } catch(e) {
+                layer.pause();labelStatus('Grid tidak dapat dirender: '+e.message,true);
+            }
+        }
+
+        enabledEl.addEventListener('change', () => {
+            if (enabledEl.checked) loadFlow();
+            else {++activeRequest;if(requestAbort) requestAbort.abort();layer.pause();labelStatus('Animasi dimatikan');refreshEl.disabled=false;}
+        });
+        levelEl.addEventListener('change', () => loadFlow());
+        timeEl.addEventListener('change', () => {
+            if (enabledEl.checked) loadFlow(); // cache level dipakai, tidak selalu fetch
+        });
+        refreshEl.addEventListener('click', () => loadFlow(true));
+
+        // Penting: lapisan dipause dan disembunyikan ketika generateSlide()
+        // mengubah wrapper ke .export-mode; setelah ekspor selesai aktif lagi.
+        new MutationObserver(() => {
+            if (captureActive()) layer.pause();
+            else if (enabledEl.checked) {
+                layer._resize();
+                if (activeData) layer.resume();
+            }
+        }).observe(wrapper,{attributes:true,attributeFilter:['class']});
+        document.addEventListener('visibilitychange',() => {
+            if (document.hidden) layer.pause();
+            else if (enabledEl.checked && activeData && !captureActive()) layer.resume();
+        });
+        map.whenReady(() => loadFlow());
+    })();
+
+</script>
+
+</body>
+</html>
